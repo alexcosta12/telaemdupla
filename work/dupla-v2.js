@@ -1,7 +1,7 @@
 /**
  * @name TelaEmDupla
  * @author Codex
- * @version 2.6.0
+ * @version 2.7.0
  * @description Compartilhe uma janela com um espectador por convite na conversa.
  */
 "use strict";
@@ -173,41 +173,60 @@ module.exports = class TelaEmDupla {
             :host([data-corner$="left"]){left:16px;right:auto}
             :host([data-capture-page]){position:static;display:block;width:fit-content;margin:10vh auto}
             *{box-sizing:border-box}[hidden]{display:none!important}
-            section{background:#232428;border:1px solid #636472;border-radius:12px;padding:16px;width:min(520px,91vw);max-height:78vh;overflow:auto}
-            header,.row{display:flex;align-items:center;gap:8px}header{justify-content:space-between}
-            h2,p{margin:0}h2{font-size:18px}p,details,.row,video{margin-top:12px}
-            button,input{font:inherit;color:inherit;border-radius:6px;padding:7px 10px}
-            button{cursor:pointer;border:1px solid #727ab7;background:#454e94}
-            input{min-width:0;width:100%;border:1px solid #797a88;background:#17181d}
-            label{display:block;margin-top:8px}select{font:inherit;color:inherit;background:#272a32;padding:5px;border-radius:5px}input[type=checkbox]{width:auto}summary{cursor:pointer}#close{background:#35363c}
-            video{display:block;width:100%;max-height:42vh;background:#151619}
+            section{background:#24252b;border:1px solid #50515c;border-radius:14px;padding:16px;width:min(376px,calc(100vw - 20px));max-height:min(78vh,calc(100vh - 60px));overflow:auto;box-shadow:0 8px 32px #0005}
+            header,.row,.setting,.footer,.switcher{display:flex;align-items:center;gap:8px}header,.setting,.footer{justify-content:space-between}
+            h2,p{margin:0}h2{font-size:17px;letter-spacing:-.02em}p{color:#d0d1dc}#status:empty{display:none}#status:not(:empty),#releaseStatus:not(:empty){margin-top:12px}
+            button,input,select{font:inherit;color:inherit;border-radius:7px;padding:7px 10px}
+            button,select,summary{cursor:pointer}button{border:0;background:#3b3d47}button:hover{filter:brightness(1.15)}button:disabled{opacity:.55}
+            :focus-visible{outline:2px solid #a9b2ff;outline-offset:2px}input,select{min-width:0;border:1px solid #62636e;background:#202127}
+            input{width:100%}label{display:block}summary{padding:5px 0}details label{margin-top:8px}
+            #close{background:transparent;color:#c3c4cd;font-size:22px;line-height:1;padding:3px 7px}
+            .switcher{margin:14px 0 12px;padding:3px;background:#18191e;border-radius:9px;gap:3px}
+            .switcher button{flex:1;background:transparent;color:#c7c8d1;font-weight:600}
+            .switcher button[aria-pressed=true]{color:white;background:#434652}
+            .setting{min-height:36px}.setting+.setting{margin-top:4px}
+            input[type=checkbox]{width:18px;height:18px;accent-color:#8793ff}
+            .primary{font-weight:650;background:#5865e8;color:#fff;min-height:38px}
+            #share,#leave{width:100%;margin-top:12px}#watch{flex:1}
+            .row{margin-top:8px}.row input{flex:1}#invite{max-width:50%}#copy{flex:1}
+            #paste{margin-top:5px}.footer{margin-top:14px;padding-top:8px;border-top:1px solid #40414a}
+            .footer button{background:transparent;color:#cacbd7;padding:4px 0;font-size:13px}.footer button:hover{text-decoration:underline}
+            #settings,#updates{margin-top:9px}#leave{background:#503038;color:#ffc8cc}
+            video{display:block;width:100%;max-height:42vh;margin-top:12px;background:#151619;border-radius:8px}
           </style>
           <button id="open">Tela em dupla</button>
           <section hidden role="dialog" aria-label="Tela em dupla">
-            <header><h2>Tela em dupla</h2><button id="close">Fechar e encerrar</button></header>
-            <p role="status" aria-live="polite" id="status">Escolha uma janela e envie um convite por mensagem privada.</p>
+            <header><h2>Tela em dupla</h2><button id="close" aria-label="Ocultar painel" title="Ocultar painel">×</button></header>
+            <p role="status" aria-live="polite" id="status"></p>
             <video hidden autoplay muted playsinline controls></video>
             <div id="setup">
-              <label>Qualidade máxima <select id="quality"><option value="480">480p</option><option value="720" selected>720p</option><option value="1080">1080p</option></select></label>
-              <label><input id="sound" type="checkbox"> Incluir som do aplicativo da janela</label>
-              <div class="row"><button id="share">Escolher tela</button><button id="quickCheck" hidden>Checar atualizações</button></div>
-              <details id="receive"><summary>Colar link ou texto</summary>
-                <label>Link ou texto copiado<input id="paste" type="text" placeholder="Cole aqui com Ctrl+V" autocomplete="off" spellcheck="false"></label>
-                <div class="row"><button id="fromClipboard">Colar da área de transferência</button><button id="watch">Assistir</button></div>
-              </details>
+              <div class="switcher" id="modes" role="group" aria-label="Ação"><button id="sendMode" aria-pressed="true" aria-controls="sendForm">Transmitir</button><button id="watchMode" aria-pressed="false" aria-controls="receive">Assistir</button></div>
+              <div id="sendForm">
+                <label class="setting">Qualidade máxima <select id="quality"><option value="480">480p</option><option value="720" selected>720p</option><option value="1080">1080p</option></select></label>
+                <label class="setting">Som do aplicativo <input id="sound" type="checkbox"></label>
+                <button id="share" class="primary">Escolher janela ou tela</button>
+              </div>
+              <div id="receive" hidden>
+                <label>Convite da DM<input id="paste" type="text" placeholder="Cole o convite aqui" autocomplete="off" spellcheck="false"></label>
+                <div class="row"><button id="fromClipboard">Colar</button><button id="watch" class="primary">Assistir agora</button></div>
+              </div>
+              <div class="footer"><button id="settingsButton" aria-expanded="false" aria-controls="settings">Ajustes</button><button id="quickCheck" hidden>Checar atualizações</button></div>
+              <div id="settings" hidden>
               <label>Botão no Discord <select id="placement"><option value="free">Livre — arraste para mover</option><option value="account">Ao lado do microfone</option><option value="header">No cabeçalho da conversa</option></select></label>
               <details><summary>Servidor TURN opcional</summary>
                 <label>Endereço<input id="turn" placeholder="turns:servidor:5349"></label>
                 <label>Usuário<input id="user" autocomplete="off"></label>
                 <label>Senha<input id="pass" type="password" autocomplete="off"></label>
               </details>
-              <details id="updates" hidden><summary>Atualizações</summary>
+              <details id="repoSettings" hidden><summary>Origem das atualizações</summary>
                 <label>Repositório público do projeto<input id="repo" placeholder="https://github.com/usuario/TelaEmDupla" spellcheck="false"></label>
-                <div class="row"><button id="check">Salvar e verificar</button><button id="upgrade" hidden>Atualizar</button></div>
-                <p role="status" id="releaseStatus" aria-live="polite"></p>
+                <div class="row"><button id="check">Salvar e verificar</button></div>
               </details>
+              </div>
+              <div id="updates" hidden><p role="status" id="releaseStatus" aria-live="polite"></p><button id="upgrade" class="primary" hidden>Atualizar</button></div>
             </div>
-            <div class="row" id="outgoing" hidden><input aria-label="Convite privado" id="invite" readonly><button id="copy">Copiar convite</button></div>
+            <div class="row" id="outgoing" hidden><input aria-label="Convite privado" id="invite" readonly><button id="copy" class="primary">Copiar convite</button></div>
+            <button id="leave" hidden>Encerrar transmissão</button>
           </section>`;
         const ui = Object.fromEntries(Array.from(root.querySelectorAll("[id]"), el => [el.id, el]));
         this.ui = ui;
@@ -230,16 +249,34 @@ module.exports = class TelaEmDupla {
             this.host.dataset.capturePage = "";
             ui.share.textContent = "Selecionar janela ou tela";
             ui.status.textContent = "Selecione a fonte e mantenha esta aba aberta durante a transmissão.";
-            ui.paste.closest("details").hidden = true;
+            ui.modes.hidden = true;
         }
+        const chooseMode = watching => {
+            ui.receive.hidden = !watching;
+            ui.sendForm.hidden = watching;
+            ui.sendMode.setAttribute("aria-pressed",String(!watching));
+            ui.watchMode.setAttribute("aria-pressed",String(watching));
+            ui.status.textContent="";
+            if (watching) ui.paste.focus();
+        };
+        ui.sendMode.onclick = () => chooseMode(false);
+        ui.watchMode.onclick = () => chooseMode(true);
+        ui.settingsButton.onclick = () => {
+            ui.settings.hidden=!ui.settings.hidden;
+            ui.settingsButton.setAttribute("aria-expanded",String(!ui.settings.hidden));
+        };
         ui.open.onclick = () => this.show();
         ui.close.onclick = () => {
-            this.end();
             if (this.capturePage) return;
             ui.panel.hidden = true;
             ui.open.hidden = !!this.launcher;
             (this.launcherButton || ui.open).focus();
             this.launcherButton?.setAttribute("aria-expanded","false");
+        };
+        if (this.capturePage) ui.close.hidden=true;
+        ui.leave.onclick = () => this.end();
+        ui.panel.onkeydown = e => {
+            if (e.key==="Escape" && !this.capturePage) { e.stopPropagation(); ui.close.click(); }
         };
         ui.share.onclick = () => this.begin(null);
         const checkPaste = (wantToWatch=false) => {
@@ -254,24 +291,23 @@ module.exports = class TelaEmDupla {
             }
             return invite;
         };
-        ui.receive.ontoggle = () => { if (ui.receive.open && !ui.panel.hidden && !ui.setup.hidden) ui.paste.focus(); };
         ui.fromClipboard.onclick = async () => {
             ui.paste.focus();
             try {
                 const text = await navigator.clipboard.readText();
-                if (this.ui !== ui || ui.panel.hidden || !ui.receive.open) return;
+                if (this.ui !== ui || ui.panel.hidden || ui.receive.hidden) return;
                 if (!text.trim()) { ui.status.textContent = "A área de transferência não contém texto. Copie o convite da DM."; return; }
                 ui.paste.value = text;
                 checkPaste();
             } catch {
-                if (this.ui !== ui || ui.panel.hidden) return;
+                if (this.ui !== ui || ui.panel.hidden || ui.receive.hidden) return;
                 ui.paste.focus();
                 ui.status.textContent = "O campo está selecionado. Pressione Ctrl+V para colar o texto da mensagem.";
             }
         };
         // O painel usa Shadow DOM. Contém o atalho no campo para que a caixa de
         // mensagem do Discord não intercepte Ctrl+V ou o evento de colagem.
-        const inInviteField = () => !ui.panel.hidden && !ui.setup.hidden && ui.receive.open && root.activeElement === ui.paste;
+        const inInviteField = () => !ui.panel.hidden && !ui.setup.hidden && !ui.receive.hidden && root.activeElement === ui.paste;
         this.onInviteKey = event => {
             if (!inInviteField()) return;
             if (((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "v") ||
@@ -292,6 +328,9 @@ module.exports = class TelaEmDupla {
         ui.watch.onclick = () => {
             const invite = checkPaste(true);
             if (invite) this.begin(invite);
+        };
+        ui.paste.onkeydown = e => {
+            if (e.key==="Enter" && !e.isComposing) { e.preventDefault(); ui.watch.click(); }
         };
         ui.copy.onclick = async () => {
             const link = ui.invite.value;
@@ -359,6 +398,8 @@ module.exports = class TelaEmDupla {
         this.onLauncherResize = () => { if (this.activePlacement==="free") this.positionLauncher(); };
         window.addEventListener("resize",this.onLauncherResize);
         this.mountLauncher();
+        this.panelResize = new ResizeObserver(()=>this.placePanel());
+        this.panelResize.observe(this.ui.panel);
         this.toolbarObserver = new MutationObserver(()=>{
             if (this.launcherFrame || (this.launcher?.isConnected && this.activePlacement === this.ui?.placement.value)) return;
             this.launcherFrame = requestAnimationFrame(()=>{ this.launcherFrame=0; this.mountLauncher(); });
@@ -378,6 +419,7 @@ module.exports = class TelaEmDupla {
         }
         this.launcher.style.removeProperty("left");
         this.launcher.style.removeProperty("top");
+        this.host.style.removeProperty("inset");
         const account = () => document.querySelector('section[class*="panels_"] [class*="buttons_"],section[class*="panels_"] [class*="actionButtons_"]')
             || document.querySelector('button[aria-label="Configurações de usuário" i],button[aria-label="User Settings" i]')?.parentElement;
         const header = () => document.querySelector('section[aria-label] [class*="toolbar_"],header [class*="toolbar_"],[class*="title_"] [class*="toolbar_"]');
@@ -401,6 +443,17 @@ module.exports = class TelaEmDupla {
         this.launcher.style.left = Math.round(8+width*clamp(this.buttonPoint.x))+"px";
         this.launcher.style.top = Math.round(36+height*clamp(this.buttonPoint.y))+"px";
         this.host.dataset.corner = (this.buttonPoint.y<0.5?"top":"bottom")+"-"+(this.buttonPoint.x<0.5?"left":"right");
+        this.placePanel();
+    }
+
+    placePanel() {
+        if (this.activePlacement!=="free" || !this.launcher?.isConnected || !this.ui || this.ui.panel.hidden) return;
+        const anchor=this.launcher.getBoundingClientRect(), panel=this.ui.panel.getBoundingClientRect();
+        const left=Math.max(8,Math.min(anchor.left,innerWidth-panel.width-8));
+        const below=innerHeight-anchor.bottom-8, above=anchor.top-36;
+        const preferredTop=below>=panel.height || below>=above ? anchor.bottom+8 : anchor.top-panel.height-8;
+        const top=Math.max(36,Math.min(preferredTop,innerHeight-panel.height-8));
+        this.host.style.inset=top+"px auto auto "+left+"px";
     }
 
     startButtonDrag(event) {
@@ -454,7 +507,7 @@ module.exports = class TelaEmDupla {
 
     setupUpdates() {
         const ui = this.ui;
-        ui.updates.hidden = false;
+        ui.repoSettings.hidden = false;
         const current = () => BdApi.Plugins.get("TelaEmDupla")?.version || installedVersion(require("fs").readFileSync(require("path").join(BdApi.Plugins.folder,"TelaEmDupla.plugin.js"),"utf8"));
         const saved = BdApi.Data.load("TelaEmDupla","githubRepo") || officialRepo;
         ui.repo.value = saved;
@@ -471,6 +524,7 @@ module.exports = class TelaEmDupla {
                 candidate = null;
                 ui.upgrade.hidden = true;
                 ui.repo.disabled = ui.check.disabled = true;
+                if (manual) ui.updates.hidden=false;
                 ui.releaseStatus.textContent = "Consultando o GitHub…";
                 const headers = {Accept:"application/vnd.github+json","User-Agent":"TelaEmDupla-Updater"};
                 const rsp = await BdApi.Net.fetch("https://api.github.com/repos/" + repo + "/releases/latest", {timeout:15000,headers});
@@ -500,14 +554,14 @@ module.exports = class TelaEmDupla {
                 candidate = {url,version,size:asset.size,repo};
                 ui.upgrade.textContent = "Atualizar para " + version;
                 ui.upgrade.hidden = false;
-                ui.updates.open = true;
+                ui.updates.hidden = false;
                 ui.releaseStatus.textContent = "Nova versão disponível.";
                 if (!manual) BdApi.UI.showToast("TelaEmDupla " + version + " disponível no painel do plugin.", {type:"info"});
             } catch (error) { ui.releaseStatus.textContent = error.message; }
             finally { this.checking = false; ui.repo.disabled = ui.check.disabled = false; }
         };
         ui.check.onclick = () => check(true);
-        ui.quickCheck.onclick = () => { ui.updates.open=true; return check(true); };
+        ui.quickCheck.onclick = () => check(true);
         ui.repo.oninput = () => { candidate=null; ui.upgrade.hidden=true; };
         ui.upgrade.onclick = async () => {
             if (!candidate || this.updating || this.session) return;
@@ -538,7 +592,10 @@ module.exports = class TelaEmDupla {
         this.ui.open.hidden = true;
         this.ui.panel.hidden = false;
         this.launcherButton?.setAttribute("aria-expanded","true");
-        this.ui.close.focus();
+        this.placePanel();
+        const ui=this.ui;
+        const focus=this.session ? (ui.outgoing.hidden ? ui.leave : ui.copy) : (ui.receive.hidden ? ui.share : ui.paste);
+        focus.focus({preventScroll:true});
     }
 
     async nativeStream(session) {
@@ -669,6 +726,8 @@ module.exports = class TelaEmDupla {
         const session = {sender, invite: invite || {id: randomKey(), key: randomKey()}};
         this.session = session;
         ui.setup.hidden = true;
+        ui.leave.textContent=sender ? "Encerrar transmissão" : "Sair da transmissão";
+        ui.leave.hidden=false;
         try {
             const options = this.peerOptions();
             if (sender) {
@@ -815,10 +874,12 @@ module.exports = class TelaEmDupla {
         this.ui.video.hidden = this.ui.outgoing.hidden = true;
         this.ui.invite.value = this.ui.paste.value = "";
         this.ui.setup.hidden = false;
+        this.ui.leave.hidden = true;
         this.ui.status.textContent = message;
     }
 
     stop() {
+        this.panelResize?.disconnect();
         this.dragEvents?.abort();
         if (this.onLauncherResize) window.removeEventListener("resize",this.onLauncherResize);
         this.toolbarObserver?.disconnect();
@@ -826,6 +887,7 @@ module.exports = class TelaEmDupla {
         this.launcherFrame = 0;
         this.launcher?.remove();
         this.launcher = this.launcherButton = null;
+        this.activePlacement = null;
         if (this.onInviteKey) window.removeEventListener("keydown", this.onInviteKey, true);
         if (this.onInvitePaste) window.removeEventListener("paste", this.onInvitePaste, true);
         clearInterval(this.releaseTimer);

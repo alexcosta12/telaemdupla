@@ -77,7 +77,7 @@ async function run(){
         await clickLink(wrong,other);
         await until(()=>other.ev("!plugin.session && plugin.ui.status.textContent.includes('outro participante')"),"Convite alterado não recusado");
         if(await other.ev("!!plugin.ui.video.srcObject"))throw Error("Link alterado exibiu mídia");
-        await viewer.ev("plugin.show();plugin.ui.receive.open=true;void 0");
+        await viewer.ev("plugin.show();plugin.ui.watchMode.click();void 0");
         await until(()=>viewer.ev("plugin.ui.paste.getRootNode().activeElement===plugin.ui.paste"),"Campo não recebeu foco");
         const testPaste = await viewer.ev(`(async()=>{
           const ui=plugin.ui;
@@ -111,7 +111,7 @@ async function run(){
         await clickLink(invite,other);
         await until(()=>other.ev("!plugin.session && plugin.ui.status.textContent.includes('outro participante')"),"Segundo espectador não recusado");
         if(!await viewer.ev("plugin.ui.video.videoWidth===320 && !!plugin.session"))throw Error("Primeiro espectador foi desconectado");
-        await host.ev("plugin.ui.close.click()");
+        await host.ev("plugin.ui.close.click();if(!plugin.session || !plugin.ui.panel.hidden)throw Error('Ocultar interrompeu a transmissão');plugin.show();plugin.ui.leave.click()");
         await until(()=>viewer.ev("!plugin.session"),"O espectador não saiu");
         if(!await host.ev("capture.getVideoTracks()[0].readyState==='ended'"))throw Error("Captura ainda ativa");
         await clickLink(invite);

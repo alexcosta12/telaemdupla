@@ -12,16 +12,16 @@ Compartilhe uma janela com uma pessoa pelo Discord para Windows. Quem transmite 
 
 ## Transmitir e assistir
 
-1. Abra **Tela em dupla** e escolha a qualidade máxima de **480p**, **720p** ou **1080p**. Para enviar áudio, marque **Incluir som do aplicativo da janela**.
-2. Clique em **Escolher tela**. Para compartilhar com som, escolha a janela do jogo, player ou aplicativo no seletor do Windows. Para transmitir um monitor inteiro, deixe o som desmarcado.
-3. Clique em **Copiar convite** e envie o link completo por DM. O primeiro espectador com o convite pode entrar. **Fechar e encerrar** termina a sessão e invalida o convite.
-4. Quem recebe pode clicar no convite dentro do Discord. Também pode abrir **Colar link ou texto**, colar com **Ctrl+V** ou com **Colar da área de transferência** e clicar em **Assistir**. Se o endereço vier incompleto, use **Copiar texto da mensagem** na DM para incluir o trecho depois de `#`.
+1. Abra **Tela em dupla → Transmitir** e escolha **480p**, **720p** ou **1080p**. Para enviar áudio, marque **Som do aplicativo**.
+2. Clique em **Escolher janela ou tela**. Para compartilhar com som, escolha a janela do jogo, player ou aplicativo no seletor do Windows. Para transmitir um monitor inteiro, deixe o som desmarcado.
+3. Clique em **Copiar convite** e envie o link por DM. O primeiro espectador com o convite pode entrar. O **×** oculta o painel e a transmissão continua. Para finalizar, abra o painel e clique em **Encerrar transmissão**.
+4. Quem recebe pode clicar no convite dentro do Discord ou abrir **Assistir**, colar o link e pressionar **Enter** ou **Assistir agora**. Se o endereço vier incompleto, use **Copiar texto da mensagem** na DM para incluir o trecho depois de `#`.
 
 **Áudio.** O Windows isola o som pelo processo do aplicativo e seus processos filhos. Janelas ou abas do mesmo aplicativo podem sair juntas. O microfone fica fora da captura. Se o Windows não conseguir associar a janela a um aplicativo compatível, o painel avisa e permite tentar novamente. O teste de áudio desta versão foi feito no Windows 11. [API de áudio por processo da Microsoft](https://learn.microsoft.com/en-us/windows/win32/api/audioclientactivationparams/ns-audioclientactivationparams-audioclient_process_loopback_params)
 
 **Mover o botão.** Segure o botão **Tela em dupla** com o mouse, arraste e solte onde quiser dentro da janela. Isso também funciona a partir do ícone ao lado do microfone ou no cabeçalho. Um clique abre o painel. A posição fica salva e se ajusta quando você redimensiona o Discord. Para localizar o botão novamente, abra a engrenagem da extensão **TelaEmDupla** no BetterDiscord e clique em **Trazer Tela em dupla para o centro**.
 
-**Conexão.** O plugin usa PeerJS para estabelecer a conexão WebRTC entre os participantes. Algumas redes precisam de um servidor de retransmissão. Nesse caso, os dois participantes podem configurar **Servidor TURN opcional** no painel.
+**Conexão.** O plugin usa PeerJS para estabelecer a conexão WebRTC entre os participantes. Algumas redes precisam de um servidor de retransmissão. Nesse caso, os dois participantes podem abrir **Ajustes → Servidor TURN opcional**.
 
 ## Atualizar pelo Discord
 
@@ -49,6 +49,8 @@ Para publicar a próxima versão oficial:
 3. Envie o código ao repositório e crie uma release pública estável com a tag `v` seguida da versão (por exemplo, `v2.5.0`). Anexe `TelaEmDupla.plugin.js` para a instalação em arquivo único e `TelaEmDupla-release.json` para a atualização automática das instalações existentes.
 
 ## Histórico
+
+**2.7.0** simplifica o painel com duas ações principais, **Transmitir** e **Assistir**. O painel abre junto ao botão flutuante. Os ajustes de posição, rede e repositório ficam em **Ajustes**. Use **×** para ocultar o painel durante a live e **Encerrar transmissão** quando quiser terminar.
 
 **2.6.0** permite arrastar o botão para qualquer posição dentro da janela. O modo livre mostra o nome **Tela em dupla**, lembra a posição escolhida e permite recuperá-lo pelas configurações da extensão.
 

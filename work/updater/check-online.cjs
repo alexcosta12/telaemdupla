@@ -30,7 +30,7 @@ const context=vm.createContext({BdApi:bd,module:{exports:{}},require:n=>n==="fs"
     crypto:webcrypto,TextEncoder,TextDecoder,Uint8Array,atob,setInterval:()=>1,setTimeout:()=>1,clearInterval,clearTimeout});
 vm.runInContext(src,context);
 const plugin=new context.module.exports();
-plugin.ui=Object.fromEntries(["updates","repo","releaseStatus","check","quickCheck","upgrade","share","watch"].map(id=>[id,{}]));
+plugin.ui=Object.fromEntries(["updates","repoSettings","repo","releaseStatus","check","quickCheck","upgrade","share","watch"].map(id=>[id,{}]));
 const ui=plugin.ui;
 async function run(){
     const actualRelease=await vm.runInContext("verifyRelease",context)(published,published.version);
