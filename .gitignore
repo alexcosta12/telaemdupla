@@ -1,0 +1,10 @@
+/outputs/
+/work/TelaEmDupla-pacote/
+/work/edge-*/
+/work/teste-*.html
+/work/teste-release-*.json
+/work/updater/teste-*/
+/work/updater/release.txt
+/work/updater/version.cs
+/work/native/*.obj
+/work/native/*.exe

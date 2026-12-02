@@ -1,0 +1,668 @@
+/**
+ * @name TelaEmDupla
+ * @author Codex
+ * @version 2.4.0
+ * @description Compartilhe uma janela com um espectador por convite na conversa.
+ */
+"use strict";
+
+const inviteBase = "https://discord.com/channels/@me#tela-em-dupla=";
+const randomKey = () => crypto.randomUUID().replaceAll("-", "");
+const nativeDigest = "1cfce66c1a314d1eeff0bf97c51b09db4741c82e97c58507a7a5665d95237161";
+const releaseKey = {kty:"EC", crv:"P-256", x:"cyjfF3X5EHZWzOMFaVxVl2FpGSpHKJq3MjVax8gDptA", y:"-_4S9w_w1KBp30HdOuLTs82e2tRxY53FuSyXtKM7kHA"};
+const releaseAsset = "TelaEmDupla-release.json";
+const officialRepo = "alexcosta12/telaemdupla";
+const versionSyntax = /^(0|[1-9]\d{0,7})\.(0|[1-9]\d{0,7})\.(0|[1-9]\d{0,7})$/;
+
+function newerVersion(version, previous) {
+    if (!versionSyntax.test(version) || !versionSyntax.test(previous)) throw Error("Versão inválida.");
+    const a = version.split(".").map(Number), b = previous.split(".").map(Number);
+    for (let i=0; i<3; i++) if (a[i] !== b[i]) return a[i] > b[i];
+    return false;
+}
+
+function repositoryName(input) {
+    const match = /^(?:https:\/\/github\.com\/)?([a-z0-9-]{1,39})\/([a-z0-9_.-]{1,100})\/?$/i.exec(input.trim());
+    if (!match || /^\.{1,2}$/.test(match[2])) throw Error("Informe a página do repositório público no GitHub.");
+    return match[1] + "/" + match[2];
+}
+
+async function digest(bytes) {
+    return Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)), n => n.toString(16).padStart(2,"0")).join("");
+}
+
+function installedVersion(source) {
+    const header = source.slice(0,2048).split("*/")[0];
+    if (!/^\s*\*\s+@name\s+TelaEmDupla\s*$/m.test(header)) throw Error("Nome do plugin inválido.");
+    const match = /^\s*\*\s+@version\s+(\S+)\s*$/m.exec(header);
+    if (!match || !versionSyntax.test(match[1])) throw Error("Versão do plugin inválida.");
+    return match[1];
+}
+
+async function verifyRelease(data, version) {
+    if (data.format !== 1 || data.version !== version || !versionSyntax.test(version)) throw Error("A versão do pacote difere da tag.");
+    const decode = (s,max) => {
+        if (typeof s !== "string" || !s.length || s.length > max) throw Error("Pacote incompleto ou grande demais.");
+        return Uint8Array.from(atob(s), c => c.charCodeAt(0));
+    };
+    const js = decode(data.plugin,6*1024*1024), native = decode(data.native,12*1024*1024);
+    const [jsHash, nativeHash] = await Promise.all([digest(js),digest(native)]);
+    const pub = await crypto.subtle.importKey("jwk", releaseKey, {name:"ECDSA",namedCurve:"P-256"}, false, ["verify"]);
+    const message = new TextEncoder().encode(["TelaEmDupla/1",version,jsHash,nativeHash].join("\n"));
+    if (!await crypto.subtle.verify({name:"ECDSA",hash:"SHA-256"},pub,decode(data.signature,100),message))
+        throw Error("Assinatura inválida. A instalação foi cancelada.");
+    const source = new TextDecoder("utf-8",{fatal:true}).decode(js);
+    if (installedVersion(source) !== version || !source.includes('const nativeDigest = "' + nativeHash + '";'))
+        throw Error("O plugin e o componente pertencem a versões diferentes.");
+    return {js,native,nativeHash,version};
+}
+
+async function installRelease(pkg) {
+    const fs = require("fs"), path = require("path");
+    const root = BdApi.Plugins.folder;
+    const target = path.join(root,"TelaEmDupla.plugin.js");
+    const home = path.join(root,"TelaEmDuplaNative");
+    const dir = path.join(home,pkg.nativeHash);
+    const binary = path.join(dir,"TelaEmDuplaCapture.exe");
+    fs.mkdirSync(home, {recursive:true});
+    const alreadyPresent = fs.existsSync(binary) && await digest(new Uint8Array(fs.readFileSync(binary,null))) === pkg.nativeHash;
+    const lock = path.join(home,"updating.lock");
+    // Somente gravações locais síncronas são feitas com o bloqueio ativo.
+    try { fs.mkdirSync(lock); }
+    catch (error) {
+        if (!fs.existsSync(lock) || Date.now() - new Date(fs.statSync(lock).mtime).getTime() < 600000) throw Error("Outra atualização está em andamento. Tente novamente.");
+        fs.rmdirSync(lock);
+        fs.mkdirSync(lock);
+    }
+    const tmp = [];
+    function writeAndMove(file, bytes) {
+        const stage = file + "." + randomKey() + ".tmp";
+        tmp.push(stage);
+        fs.writeFileSync(stage,bytes);
+        fs.renameSync(stage,file);
+    }
+    try {
+        if (!newerVersion(pkg.version,installedVersion(fs.readFileSync(target,"utf8")))) return;
+        fs.mkdirSync(dir,{recursive:true});
+        if (!alreadyPresent) writeAndMove(binary,pkg.native);
+        // A troca atômica do JS ativa o par. A versão anterior mantém seu binário.
+        writeAndMove(target,pkg.js);
+    } finally {
+        for (const file of tmp) if (fs.existsSync(file)) fs.unlinkSync(file);
+        fs.rmdirSync(lock);
+    }
+}
+
+async function invitationProof(key, role, nonce, viewerId) {
+    const bytes = new TextEncoder();
+    const hmac = await crypto.subtle.importKey("raw", bytes.encode(key),
+        {name: "HMAC", hash: "SHA-256"}, false, ["sign"]);
+    const value = await crypto.subtle.sign("HMAC", hmac, bytes.encode([role, nonce, viewerId].join("/")));
+    return Array.from(new Uint8Array(value), byte => byte.toString(16).padStart(2, "0")).join("");
+}
+
+function readInvite(text) {
+    if (!text.startsWith(inviteBase)) return null;
+    const match = /^([a-f0-9]{32})\.([a-f0-9]{32})$/.exec(text.slice(inviteBase.length));
+    return match && {id: match[1], key: match[2]};
+}
+
+function inviteFromAnchor(link) {
+    const direct = readInvite(link.href);
+    if (direct) return direct;
+    // O Discord pode deixar o fragmento fora da âncora na mensagem renderizada.
+    const prefix = "https://discord.com/channels/@me";
+    if (link.href !== prefix || link.textContent.trim() !== prefix) return null;
+    const message = link.closest('[id^="message-content-"]') || link.parentElement;
+    if (!message) return null;
+    const tail = document.createRange();
+    tail.selectNodeContents(message);
+    tail.setStartAfter(link);
+    const suffix = /^#tela-em-dupla=[a-f0-9]{32}\.[a-f0-9]{32}(?![a-f0-9])/i.exec(tail.toString());
+    return suffix && readInvite(prefix + suffix[0]);
+}
+
+function inviteFromText(text) {
+    // "Copiar texto" na DM também pode trazer o texto que acompanha o convite.
+    const links = text.match(/https:\/\/discord\.com\/channels\/@me#tela-em-dupla=[a-f0-9]{32}\.[a-f0-9]{32}(?![a-z0-9])/gi);
+    return links?.length === 1 ? readInvite(links[0]) : null;
+}
+
+// Esta página usa o seletor padrão do navegador e a mesma implementação de vídeo
+// do plugin. Ela só solicita uma fonte após um clique na própria página.
+const capturePageHtml = `<!doctype html>
+<html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tela em dupla · Captura</title>
+<style>body{margin:0;background:#18191d;color:#f4f4fa;font:16px/1.5 system-ui}</style>
+<body><script>const module={exports:{}};</script><script src="./TelaEmDupla.plugin.js"></script>
+<script>
+const captura=new module.exports();
+captura.capturePage=true;
+captura.start();
+captura.show();
+window.addEventListener("pagehide",()=>captura.stop(),{once:true});
+</script></body></html>`;
+
+module.exports = class TelaEmDupla {
+    start() {
+        this.stop();
+        this.host = document.createElement("div");
+        const root = this.host.attachShadow({mode: "open"});
+        root.innerHTML = `
+          <style>
+            :host{all:initial;position:fixed;right:16px;bottom:76px;z-index:9999;color-scheme:dark;color:#f3f3f5;font:14px/1.45 system-ui}
+            :host([data-corner^="top"]){top:48px;bottom:auto}
+            :host([data-corner$="left"]){left:16px;right:auto}
+            :host([data-capture-page]){position:static;display:block;width:fit-content;margin:10vh auto}
+            *{box-sizing:border-box}[hidden]{display:none!important}
+            section{background:#232428;border:1px solid #636472;border-radius:12px;padding:16px;width:min(520px,91vw);max-height:78vh;overflow:auto}
+            header,.row{display:flex;align-items:center;gap:8px}header{justify-content:space-between}
+            h2,p{margin:0}h2{font-size:18px}p,details,.row,video{margin-top:12px}
+            button,input{font:inherit;color:inherit;border-radius:6px;padding:7px 10px}
+            button{cursor:pointer;border:1px solid #727ab7;background:#454e94}
+            input{min-width:0;width:100%;border:1px solid #797a88;background:#17181d}
+            label{display:block;margin-top:8px}select{font:inherit;color:inherit;background:#272a32;padding:5px;border-radius:5px}input[type=checkbox]{width:auto}summary{cursor:pointer}#close{background:#35363c}
+            video{display:block;width:100%;max-height:42vh;background:#151619}
+          </style>
+          <button id="open">Tela em dupla</button>
+          <section hidden aria-label="Tela em dupla">
+            <header><h2>Tela em dupla</h2><button id="close">Fechar e encerrar</button></header>
+            <p role="status" aria-live="polite" id="status">Escolha uma janela e envie um convite por mensagem privada.</p>
+            <video hidden autoplay muted playsinline controls></video>
+            <div id="setup">
+              <label>Qualidade máxima <select id="quality"><option value="480">480p</option><option value="720" selected>720p</option><option value="1080">1080p</option></select></label>
+              <label><input id="sound" type="checkbox"> Incluir som do aplicativo da janela</label>
+              <div class="row"><button id="share">Escolher tela</button><button id="quickCheck" hidden>Checar atualizações</button></div>
+              <details id="receive"><summary>Colar link ou texto</summary>
+                <label>Link ou texto copiado<input id="paste" type="text" placeholder="Cole aqui com Ctrl+V" autocomplete="off" spellcheck="false"></label>
+                <div class="row"><button id="fromClipboard">Colar da área de transferência</button><button id="watch">Assistir</button></div>
+              </details>
+              <label>Posição do botão <select id="corner"><option value="bottom-right">Inferior direito</option><option value="bottom-left">Inferior esquerdo</option><option value="top-right">Superior direito</option><option value="top-left">Superior esquerdo</option></select></label>
+              <details><summary>Servidor TURN opcional</summary>
+                <label>Endereço<input id="turn" placeholder="turns:servidor:5349"></label>
+                <label>Usuário<input id="user" autocomplete="off"></label>
+                <label>Senha<input id="pass" type="password" autocomplete="off"></label>
+              </details>
+              <details id="updates" hidden><summary>Atualizações</summary>
+                <label>Repositório público do projeto<input id="repo" placeholder="https://github.com/usuario/TelaEmDupla" spellcheck="false"></label>
+                <div class="row"><button id="check">Salvar e verificar</button><button id="upgrade" hidden>Atualizar</button></div>
+                <p role="status" id="releaseStatus" aria-live="polite"></p>
+              </details>
+            </div>
+            <div class="row" id="outgoing" hidden><input aria-label="Convite privado" id="invite" readonly><button id="copy">Copiar convite</button></div>
+          </section>`;
+        const ui = Object.fromEntries(Array.from(root.querySelectorAll("[id]"), el => [el.id, el]));
+        this.ui = ui;
+        ui.panel = root.querySelector("section");
+        ui.video = root.querySelector("video");
+        const prefs = typeof BdApi !== "undefined" ? BdApi.Data : null;
+        const savedCorner = prefs?.load("TelaEmDupla","corner");
+        if (["bottom-right","bottom-left","top-right","top-left"].includes(savedCorner)) ui.corner.value=savedCorner;
+        this.host.dataset.corner=ui.corner.value;
+        ui.corner.onchange=()=>{ this.host.dataset.corner=ui.corner.value; prefs?.save("TelaEmDupla","corner",ui.corner.value); };
+        const savedQuality = prefs?.load("TelaEmDupla","quality");
+        if (["480","720","1080"].includes(savedQuality)) ui.quality.value=savedQuality;
+        ui.quality.onchange=()=>prefs?.save("TelaEmDupla","quality",ui.quality.value);
+        if (this.capturePage) {
+            this.host.dataset.capturePage = "";
+            ui.share.textContent = "Selecionar janela ou tela";
+            ui.status.textContent = "Selecione a fonte e mantenha esta aba aberta durante a transmissão.";
+            ui.paste.closest("details").hidden = true;
+        }
+        ui.open.onclick = () => this.show();
+        ui.close.onclick = () => {
+            this.end();
+            if (this.capturePage) return;
+            ui.panel.hidden = true;
+            ui.open.hidden = false;
+            ui.open.focus();
+        };
+        ui.share.onclick = () => this.begin(null);
+        const checkPaste = (wantToWatch=false) => {
+            const invite = inviteFromText(ui.paste.value);
+            if (invite) {
+                ui.paste.value = inviteBase + invite.id + "." + invite.key;
+                ui.status.textContent = "Convite pronto. Clique em Assistir.";
+            } else if (ui.paste.value.includes("discord.com/channels/@me")) {
+                ui.status.textContent = "O link está incompleto. Na DM, use Copiar texto da mensagem para incluir o código depois de #.";
+            } else {
+                ui.status.textContent = ui.paste.value && !wantToWatch ? "Texto colado no painel." : "Para assistir, cole o convite completo recebido na DM.";
+            }
+            return invite;
+        };
+        ui.receive.ontoggle = () => { if (ui.receive.open && !ui.panel.hidden && !ui.setup.hidden) ui.paste.focus(); };
+        ui.fromClipboard.onclick = async () => {
+            ui.paste.focus();
+            try {
+                const text = await navigator.clipboard.readText();
+                if (this.ui !== ui || ui.panel.hidden || !ui.receive.open) return;
+                if (!text.trim()) { ui.status.textContent = "A área de transferência não contém texto. Copie o convite da DM."; return; }
+                ui.paste.value = text;
+                checkPaste();
+            } catch {
+                if (this.ui !== ui || ui.panel.hidden) return;
+                ui.paste.focus();
+                ui.status.textContent = "O campo está selecionado. Pressione Ctrl+V para colar o texto da mensagem.";
+            }
+        };
+        // O painel usa Shadow DOM. Contém o atalho no campo para que a caixa de
+        // mensagem do Discord não intercepte Ctrl+V ou o evento de colagem.
+        const inInviteField = () => !ui.panel.hidden && !ui.setup.hidden && ui.receive.open && root.activeElement === ui.paste;
+        this.onInviteKey = event => {
+            if (!inInviteField()) return;
+            if (((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "v") ||
+                (event.shiftKey && event.key === "Insert")) event.stopImmediatePropagation();
+        };
+        this.onInvitePaste = event => {
+            if (!inInviteField()) return;
+            const text = event.clipboardData?.getData("text/plain");
+            event.stopImmediatePropagation();
+            if (!text) return;
+            event.preventDefault();
+            ui.paste.value = text;
+            checkPaste();
+        };
+        window.addEventListener("keydown", this.onInviteKey, true);
+        window.addEventListener("paste", this.onInvitePaste, true);
+        ui.paste.oninput = () => { if (inviteFromText(ui.paste.value)) checkPaste(); };
+        ui.watch.onclick = () => {
+            const invite = checkPaste(true);
+            if (invite) this.begin(invite);
+        };
+        ui.copy.onclick = async () => {
+            const link = ui.invite.value;
+            if (ui.outgoing.hidden || !readInvite(link)) return;
+            ui.invite.focus();
+            ui.invite.select();
+            // Faz a primeira tentativa dentro do gesto de clique do usuário.
+            // A seleção também mantém Ctrl+C disponível no campo somente leitura.
+            let copied = false;
+            try { copied = document.execCommand("copy"); } catch {}
+            if (!copied) {
+                try { await navigator.clipboard.writeText(link); copied = true; } catch {}
+            }
+            if (this.ui !== ui || ui.outgoing.hidden || ui.invite.value !== link) return;
+            ui.status.textContent = copied ? "Convite copiado. Cole na DM com Ctrl+V."
+                : "O link está selecionado. Pressione Ctrl+C e cole na DM com Ctrl+V.";
+        };
+        ui.invite.onclick = () => ui.invite.select();
+        this.onClick = event => {
+            if (!event.isTrusted || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+            const link = event.composedPath().find(element => element instanceof HTMLAnchorElement);
+            const invite = link && inviteFromAnchor(link);
+            if (!invite) return;
+            event.preventDefault();
+            event.stopImmediatePropagation();
+            this.show();
+            if (!this.session) this.begin(invite);
+            else if (this.session.invite.id !== invite.id)
+                ui.status.textContent = "Encerre a sessão atual antes de abrir outro convite.";
+        };
+        window.addEventListener("click", this.onClick, true);
+        document.body.appendChild(this.host);
+        if (typeof BdApi !== "undefined" && !this.capturePage) this.setupUpdates();
+    }
+
+    setupUpdates() {
+        const ui = this.ui;
+        ui.updates.hidden = false;
+        const current = () => BdApi.Plugins.get("TelaEmDupla")?.version || installedVersion(require("fs").readFileSync(require("path").join(BdApi.Plugins.folder,"TelaEmDupla.plugin.js"),"utf8"));
+        const saved = BdApi.Data.load("TelaEmDupla","githubRepo") || officialRepo;
+        ui.repo.value = saved;
+        ui.quickCheck.hidden=false;
+        ui.releaseStatus.textContent = "Instalada: " + current();
+        let candidate;
+        const check = async manual => {
+            if (this.ui !== ui || this.checking || this.updating || (!manual && this.session)) return;
+            this.checking = true;
+            let repo;
+            try {
+                repo = repositoryName(ui.repo.value);
+                if (manual) { BdApi.Data.save("TelaEmDupla","githubRepo",repo); ui.repo.value=repo; }
+                candidate = null;
+                ui.upgrade.hidden = true;
+                ui.repo.disabled = ui.check.disabled = true;
+                ui.releaseStatus.textContent = "Consultando o GitHub…";
+                const rsp = await BdApi.Net.fetch("https://api.github.com/repos/" + repo + "/releases/latest", {timeout:15000,headers:{Accept:"application/vnd.github+json"}});
+                if (this.ui !== ui) return;
+                if (rsp.status === 404) throw Error("Repositório sem release estável pública ou endereço incorreto.");
+                if (!rsp.ok) throw Error("O GitHub respondeu com HTTP " + rsp.status + ". Tente novamente mais tarde.");
+                const release = await rsp.json();
+                if (this.ui !== ui) return;
+                const tag = String(release.tag_name || ""), version = tag.replace(/^v/,"");
+                if (release.draft || release.prerelease || !versionSyntax.test(version)) throw Error("Use uma release estável com tag como v2.3.1.");
+                if (!newerVersion(version,current())) { ui.releaseStatus.textContent = "Versão instalada em dia (" + current() + ")."; return; }
+                const asset = release.assets?.find(a=>a.name===releaseAsset && a.state==="uploaded");
+                if (!asset || !Number.isSafeInteger(asset.size) || asset.size<1 || asset.size>24*1024*1024) throw Error("A release precisa incluir " + releaseAsset + ".");
+                const url = "https://github.com/" + repo + "/releases/download/" + tag + "/" + releaseAsset;
+                candidate = {url,version,size:asset.size,repo};
+                ui.upgrade.textContent = "Atualizar para " + version;
+                ui.upgrade.hidden = false;
+                ui.updates.open = true;
+                ui.releaseStatus.textContent = "Nova versão disponível.";
+                if (!manual) BdApi.UI.showToast("TelaEmDupla " + version + " disponível no painel do plugin.", {type:"info"});
+            } catch (error) { ui.releaseStatus.textContent = error.message; }
+            finally { this.checking = false; ui.repo.disabled = ui.check.disabled = false; }
+        };
+        ui.check.onclick = () => check(true);
+        ui.quickCheck.onclick = () => { ui.updates.open=true; return check(true); };
+        ui.repo.oninput = () => { candidate=null; ui.upgrade.hidden=true; };
+        ui.upgrade.onclick = async () => {
+            if (!candidate || this.updating || this.session) return;
+            const release = candidate;
+            this.updating = true;
+            ui.repo.disabled = ui.check.disabled = ui.upgrade.disabled = ui.share.disabled = ui.watch.disabled = true;
+            try {
+                ui.releaseStatus.textContent = "Baixando e verificando a assinatura…";
+                const response = await BdApi.Net.fetch(release.url,{timeout:60000});
+                if (!response.ok) throw Error("Falha no download (HTTP " + response.status + ").");
+                const bytes = await response.arrayBuffer();
+                if (bytes.byteLength !== release.size) throw Error("Download incompleto.");
+                const pkg = await verifyRelease(JSON.parse(new TextDecoder().decode(bytes)),release.version);
+                if (this.ui !== ui || this.session) return;
+                await installRelease(pkg);
+                candidate=null;
+                ui.upgrade.hidden = true;
+                ui.releaseStatus.textContent = "Atualização instalada. O BetterDiscord recarregará o plugin.";
+                BdApi.UI.showToast("TelaEmDupla " + release.version + " instalado.",{type:"success"});
+            } catch (error) { ui.releaseStatus.textContent = error.message; }
+            finally { this.updating=false; ui.repo.disabled=ui.check.disabled=ui.upgrade.disabled=ui.share.disabled=ui.watch.disabled=false; }
+        };
+        if (saved) this.firstCheck = setTimeout(()=>check(false),3000);
+        this.releaseTimer = setInterval(()=>{if ((BdApi.Data.load("TelaEmDupla","githubRepo")||officialRepo)===ui.repo.value) check(false);},6*60*60*1000);
+    }
+
+    show() {
+        this.ui.open.hidden = true;
+        this.ui.panel.hidden = false;
+    }
+
+    async nativeStream(session) {
+        const path = require("path");
+        const fs = require("fs");
+        const base = path.join(BdApi.Plugins.folder, "TelaEmDuplaNative");
+        const byHash = path.join(base,nativeDigest);
+        const folder = fs.existsSync(path.join(byHash,"TelaEmDuplaCapture.exe")) ? byHash : base;
+        const exe = path.join(folder, "TelaEmDuplaCapture.exe");
+        if (!fs.existsSync(exe)) throw Error("Instale a pasta TelaEmDuplaNative do pacote ao lado do plugin para transmitir.");
+        const secret = randomKey();
+        const sound = this.ui.sound.checked;
+        const params = secret + " " + this.ui.quality.value + " " + (sound ? "1" : "0");
+        const request = path.join(folder, "TelaEmDupla.request");
+        const ready = path.join(folder, "TelaEmDupla-" + secret + ".port");
+        const cleanRequest = () => {
+            try { if (fs.readFileSync(request, "utf8") === params) fs.unlinkSync(request); } catch {}
+        };
+        const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+        let endpoint;
+        const context = sound ? new AudioContext({sampleRate:48000}) : null;
+        session.stopNative = () => {
+            cleanRequest();
+            if (context && context.state !== "closed") context.close().catch(()=>{});
+            if (endpoint) BdApi.Net.fetch(endpoint + "/stop", {method: "POST", timeout: 2000}).catch(()=>{});
+        };
+        if (context) await context.resume();
+        if (this.session !== session) throw Error("Sessão encerrada.");
+        fs.writeFileSync(request, params, "utf8");
+        const opening = await require("electron").shell.openPath(exe);
+        if (opening) throw Error("Não foi possível abrir o seletor do Windows. " + opening);
+        const start = Date.now();
+        while (this.session === session && !fs.existsSync(ready) && Date.now() - start < 12000) await sleep(100);
+        if (this.session !== session) throw Error("Sessão encerrada.");
+        if (!fs.existsSync(ready)) throw Error("O componente do Windows não iniciou.");
+        const port = Number(fs.readFileSync(ready, "utf8"));
+        if (!Number.isInteger(port) || port < 1 || port > 65535) throw Error("Resposta local inválida.");
+        endpoint = "http://127.0.0.1:" + port + "/" + secret;
+        cleanRequest();
+        const canvas = document.createElement("canvas");
+        const ctx = canvas.getContext("2d", {alpha: false});
+        let frameId = "0";
+        const nextFrame = async () => {
+            if (!fs.existsSync(ready)) throw Error("O seletor ou a fonte de captura foi fechado.");
+            const response = await BdApi.Net.fetch(endpoint + "/frame/" + frameId, {timeout: 3000});
+            if (response.status === 204) return false;
+            if (response.status !== 200) throw Error("O componente de captura não respondeu.");
+            const image = await createImageBitmap(new Blob([await response.arrayBuffer()], {type:"image/jpeg"}));
+            try {
+                if (this.session !== session) return false;
+                if (canvas.width !== image.width || canvas.height !== image.height) {
+                    canvas.width = image.width; canvas.height = image.height;
+                }
+                ctx.drawImage(image, 0, 0);
+                frameId = response.headers.get("x-frame") || "0";
+                return true;
+            } finally { image.close(); }
+        };
+        this.ui.status.textContent = sound ? "Selecione uma janela para compartilhar imagem e som do aplicativo." : "Selecione uma janela ou monitor no seletor do Windows.";
+        while (this.session === session && !(await nextFrame())) await sleep(150);
+        if (this.session !== session) throw Error("Sessão encerrada.");
+        const stream = canvas.captureStream(12);
+        ctx.drawImage(canvas, 0, 0);
+        if (context) {
+            const output = context.createMediaStreamDestination();
+            stream.addTrack(output.stream.getAudioTracks()[0]);
+            let nextTime=0;
+            const receiveSound = async () => {
+                try {
+                    while (this.session === session) {
+                        const response = await BdApi.Net.fetch(endpoint + "/audio",{timeout:3000});
+                        if (response.status !== 204 && response.status !== 200) throw Error("Som indisponível");
+                        if (response.status === 200) {
+                            const pcm = new Int16Array(await response.arrayBuffer());
+                            if (this.session !== session) break;
+                            if (pcm.length>=2) {
+                                const n=Math.floor(pcm.length/2);
+                                const audio=context.createBuffer(2,n,48000);
+                                for (let ch=0;ch<2;ch++) {
+                                    const samples=audio.getChannelData(ch);
+                                    for (let i=0;i<n;i++) samples[i]=pcm[2*i+ch]/32768;
+                                }
+                                if (nextTime < context.currentTime || nextTime > context.currentTime+0.4) nextTime=context.currentTime+0.045;
+                                const src=context.createBufferSource();
+                                src.buffer=audio; src.connect(output); src.start(nextTime);
+                                nextTime+=audio.duration;
+                            }
+                        }
+                        await sleep(55);
+                    }
+                } catch { if (this.session===session) this.end("O Windows não liberou o som deste aplicativo. Escolha uma janela compatível ou desmarque a opção de som."); }
+            };
+            void receiveSound();
+        }
+        const update = async () => {
+            try {
+                while (this.session === session) {
+                    await sleep(80);
+                    if (this.session === session) await nextFrame();
+                }
+            } catch { if (this.session === session) this.end("O componente do Windows encerrou a captura."); }
+        };
+        void update();
+        return stream;
+    }
+
+    peerOptions() {
+        const url = this.ui.turn.value.trim();
+        if (!url) return {secure: true};
+        if (!/^turns?:[^\s]+$/i.test(url)) throw Error("Use um endereço turn: ou turns:.");
+        return {secure: true, config: {iceServers: [
+            {urls: "stun:stun.l.google.com:19302"},
+            {urls: url, username: this.ui.user.value, credential: this.ui.pass.value}
+        ]}};
+    }
+
+    deadline(session, seconds, message) {
+        clearTimeout(session.timer);
+        session.timer = setTimeout(() => {
+            if (this.session === session) this.end(message);
+        }, seconds * 1000);
+    }
+
+    async begin(invite) {
+        if (this.session || this.updating) return;
+        const ui = this.ui;
+        const sender = !invite;
+        const session = {sender, invite: invite || {id: randomKey(), key: randomKey()}};
+        this.session = session;
+        ui.setup.hidden = true;
+        try {
+            const options = this.peerOptions();
+            if (sender) {
+                ui.status.textContent = "Selecione a janela ou tela que deseja compartilhar.";
+                const height=Number(ui.quality.value);
+                const native = typeof BdApi !== "undefined" && !this.capturePage;
+                if (!native && ui.sound.checked) throw Error("Use o seletor nativo do plugin no Discord para incluir o som do aplicativo.");
+                const stream = native
+                    ? await this.nativeStream(session)
+                    : await navigator.mediaDevices.getDisplayMedia({video:{height:{max:height},width:{max:Math.round(height*16/9)}},audio:false});
+                if (this.session !== session) { stream.getTracks().forEach(track => track.stop()); return; }
+                session.stream = stream;
+                const [track] = stream.getVideoTracks();
+                if (!track) throw Error("A janela selecionada não forneceu vídeo.");
+                track.onended = () => { if (this.session === session) this.end("Captura encerrada."); };
+                ui.video.muted = true;
+                ui.video.srcObject = stream;
+                ui.video.hidden = false;
+            }
+            ui.status.textContent = sender ? "Preparando o convite…" : "Abrindo o convite…";
+            const peer = new DuplaPeer("dupla-" + (sender ? session.invite.id : randomKey()), options);
+            session.peer = peer;
+            this.deadline(session, 25, "O serviço de convites não respondeu. Tente novamente.");
+            peer.on("open", () => {
+                if (this.session !== session) return;
+                clearTimeout(session.timer);
+                if (sender) {
+                    ui.invite.value = inviteBase + session.invite.id + "." + session.invite.key;
+                    ui.outgoing.hidden = false;
+                    ui.status.textContent = "Envie o convite em uma DM. A primeira pessoa com o link poderá assistir.";
+                } else {
+                    session.nonce = randomKey();
+                    const control = peer.connect("dupla-" + invite.id, {label: "tela-em-dupla-v2", serialization: "json", reliable: true});
+                    this.manageControl(session, control);
+                    control.on("open", async () => {
+                        try {
+                            const join = await invitationProof(invite.key, "assistir", session.nonce, peer.id);
+                            session.expectedProof = await invitationProof(invite.key, "transmitir", session.nonce, peer.id);
+                            if (this.session === session && control.open) control.send({join, nonce: session.nonce});
+                        } catch { if (this.session === session) this.end("Falha ao validar o convite."); }
+                    });
+                    this.deadline(session, 45, "O convite não conectou. Confira se a sessão está aberta ou configure um servidor TURN.");
+                }
+            });
+            peer.on("connection", control => {
+                if (!sender || session.control || this.session !== session || control.label !== "tela-em-dupla-v2") {
+                    control.on("open", () => control.close());
+                    return;
+                }
+                const timeout = setTimeout(() => control.close(), 15000);
+                control.once("close", () => clearTimeout(timeout));
+                control.once("data", async request => {
+                    clearTimeout(timeout);
+                    if (typeof request?.nonce !== "string" || !/^[a-f0-9]{32}$/.test(request.nonce)) { control.close(); return; }
+                    try {
+                        const expected = await invitationProof(session.invite.key, "assistir", request.nonce, control.peer);
+                        if (request.join !== expected) { control.close(); return; }
+                        const proof = await invitationProof(session.invite.key, "transmitir", request.nonce, control.peer);
+                        if (this.session !== session || session.control || !control.open) { control.close(); return; }
+                        this.manageControl(session, control);
+                        ui.outgoing.hidden = true;
+                        ui.status.textContent = "Conectando ao espectador…";
+                        this.deadline(session, 45, "Não foi possível enviar o vídeo. Confira a rede ou configure um servidor TURN.");
+                        const call = peer.call(control.peer, session.stream, {metadata: {proof}});
+                        this.manageCall(session, call);
+                    } catch {
+                        control.close();
+                        if (this.session === session && session.control === control) this.end("Não foi possível abrir a transmissão de vídeo.");
+                    }
+                });
+            });
+            peer.on("call", call => {
+                if (this.session !== session || sender || session.call || call.peer !== "dupla-" + invite.id
+                    || !session.expectedProof || call.metadata?.proof !== session.expectedProof) { call.close(); return; }
+                this.manageCall(session, call);
+                call.on("stream", stream => {
+                    if (this.session !== session) return;
+                    ui.video.onloadeddata = () => {
+                        if (this.session !== session) return;
+                        clearTimeout(session.timer);
+                        ui.status.textContent = "Assistindo à tela compartilhada.";
+                        if (session.control?.open) session.control.send("recebendo");
+                    };
+                    ui.video.muted = stream.getAudioTracks().length===0;
+                    ui.video.srcObject = stream;
+                    ui.video.hidden = false;
+                    ui.video.play().catch(()=>{ if(this.session===session) ui.status.textContent="Clique em reproduzir no vídeo para assistir com som."; });
+                });
+                call.answer();
+            });
+            peer.on("error", error => {
+                if (this.session !== session) return;
+                const missing = error.type === "peer-unavailable";
+                this.end(missing ? "Este convite expirou ou a transmissão foi encerrada."
+                    : "Falha na conexão com o serviço de convites (" + error.type + ").");
+            });
+            peer.on("disconnected", () => {
+                if (this.session === session && !session.call) this.end("O serviço de convites desconectou. Crie ou abra o convite novamente.");
+            });
+        } catch (error) {
+            if (this.session === session) this.end(error.name === "NotAllowedError" ? "Captura cancelada ou indisponível neste cliente." : error.message);
+        }
+    }
+
+    manageControl(session, control) {
+        session.control = control;
+        const closed = () => {
+            if (this.session === session) this.end("O outro participante saiu ou o convite já está em uso.");
+        };
+        control.on("close", closed);
+        control.on("error", closed);
+        control.on("data", data => {
+            if (this.session !== session) return;
+            if (data === "fim") closed();
+            if (data === "recebendo" && session.sender) {
+                clearTimeout(session.timer);
+                this.ui.status.textContent = "Seu espectador está recebendo o vídeo.";
+            }
+        });
+    }
+
+    manageCall(session, call) {
+        session.call = call;
+        const closed = () => { if (this.session === session) this.end("A transmissão terminou."); };
+        call.on("close", closed);
+        call.on("error", closed);
+    }
+
+    end(message = "Sessão encerrada. Você pode iniciar outra transmissão.") {
+        const session = this.session;
+        this.session = null;
+        if (session) {
+            clearTimeout(session.timer);
+            if (session.control?.open) {
+                try { session.control.send("fim"); } catch { /* O outro lado já pode ter fechado. */ }
+            }
+            session.stream?.getTracks().forEach(track => track.stop());
+            session.stopNative?.();
+            session.peer?.destroy();
+        }
+        if (!this.ui) return;
+        this.ui.video.onloadeddata = null;
+        this.ui.video.srcObject = null;
+        this.ui.video.hidden = this.ui.outgoing.hidden = true;
+        this.ui.invite.value = this.ui.paste.value = "";
+        this.ui.setup.hidden = false;
+        this.ui.status.textContent = message;
+    }
+
+    stop() {
+        if (this.onInviteKey) window.removeEventListener("keydown", this.onInviteKey, true);
+        if (this.onInvitePaste) window.removeEventListener("paste", this.onInvitePaste, true);
+        clearInterval(this.releaseTimer);
+        clearTimeout(this.firstCheck);
+        if (this.onClick) window.removeEventListener("click", this.onClick, true);
+        this.onClick = null;
+        this.end();
+        this.host?.remove();
+        this.host = this.ui = null;
+    }
+};
