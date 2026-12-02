@@ -21,6 +21,7 @@ const bd={Plugins:{folder,get:()=>({version:published.version})},
         if(url==="https://api.github.com/repos/dono/TelaEmDupla/releases/latest") {
             return Response.json({tag_name:tag,assets:[{name:"TelaEmDupla-release.json",size:Buffer.byteLength(asset),state:"uploaded"}]},{status});
         }
+        if (url==="https://github.com/dono/TelaEmDupla/releases/latest/download/TelaEmDupla-release.json") return new Response(JSON.stringify(published));
         assert.equal(url,"https://github.com/dono/TelaEmDupla/releases/download/"+tag+"/TelaEmDupla-release.json");
         return new Response(asset);
     }}};
@@ -41,6 +42,7 @@ async function run(){
     assert.match(ui.releaseStatus.textContent,/sem release/);
     assert.equal(config.githubRepo,"dono/TelaEmDupla");
     assert(ui.upgrade.hidden);
+    status=403;await ui.quickCheck.onclick();assert.match(ui.releaseStatus.textContent,/em dia/);
     status=200;tag="v"+published.version;await ui.check.onclick();
     assert.match(ui.releaseStatus.textContent,/em dia/);
     tag="v"+pkg.version;asset=JSON.stringify({...pkg,native:pkg.native.slice(0,-4)+"QUFB"});

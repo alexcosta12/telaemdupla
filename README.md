@@ -48,7 +48,11 @@ Para publicar a próxima versão oficial:
 2. No computador do mantenedor que possui a chave de assinatura, execute `.\work\updater\build-online.ps1` e `node work/updater/check-online.cjs`. O pacote assinado aparece em `outputs/TelaEmDupla-release.json`.
 3. Envie o código ao repositório e crie uma release pública estável com a tag `v` seguida da versão (por exemplo, `v2.4.1`). Anexe o JSON com seu nome original e o instalador atualizado. O ZIP é a opção para instalação manual. O utilitário **TelaEmDupla-PrepararRelease.exe** permite assinar um ZIP já compilado no computador do mantenedor.
 
-## Novidades da versão 2.4.0
+## Histórico
+
+**2.4.1** corrige a consulta de atualizações no Discord quando o GitHub responde com HTTP 403. Se a API atingir o limite de consultas, o plugin pode verificar o pacote assinado da release pública mais recente. Quem vir o erro na versão 2.4.0 pode usar o instalador da versão 2.4.1 e reativar a extensão no Discord.
+
+**2.4.0**
 
 - Áudio opcional do aplicativo selecionado e três limites de resolução.
 - Posição do botão configurável e salva por usuário.

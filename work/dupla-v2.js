@@ -1,7 +1,7 @@
 /**
  * @name TelaEmDupla
  * @author Codex
- * @version 2.4.0
+ * @version 2.4.1
  * @description Compartilhe uma janela com um espectador por convite na conversa.
  */
 "use strict";
@@ -323,11 +323,24 @@ module.exports = class TelaEmDupla {
                 ui.upgrade.hidden = true;
                 ui.repo.disabled = ui.check.disabled = true;
                 ui.releaseStatus.textContent = "Consultando o GitHub…";
-                const rsp = await BdApi.Net.fetch("https://api.github.com/repos/" + repo + "/releases/latest", {timeout:15000,headers:{Accept:"application/vnd.github+json"}});
+                const headers = {Accept:"application/vnd.github+json","User-Agent":"TelaEmDupla-Updater"};
+                const rsp = await BdApi.Net.fetch("https://api.github.com/repos/" + repo + "/releases/latest", {timeout:15000,headers});
                 if (this.ui !== ui) return;
                 if (rsp.status === 404) throw Error("Repositório sem release estável pública ou endereço incorreto.");
-                if (!rsp.ok) throw Error("O GitHub respondeu com HTTP " + rsp.status + ". Tente novamente mais tarde.");
-                const release = await rsp.json();
+                let release;
+                if (rsp.status===403 || rsp.status===429) {
+                    const url = "https://github.com/" + repo + "/releases/latest/download/" + releaseAsset;
+                    const asset = await BdApi.Net.fetch(url,{timeout:30000,headers:{"User-Agent":"TelaEmDupla-Updater"}});
+                    if (!asset.ok) throw Error("O GitHub não disponibilizou o pacote de atualização (HTTP " + asset.status + ").");
+                    const bytes = await asset.arrayBuffer();
+                    if (bytes.byteLength>24*1024*1024) throw Error("Pacote de atualização grande demais.");
+                    const data = JSON.parse(new TextDecoder().decode(bytes));
+                    await verifyRelease(data,data.version);
+                    release = {tag_name:"v"+data.version,assets:[{name:releaseAsset,size:bytes.byteLength,state:"uploaded"}]};
+                } else {
+                    if (!rsp.ok) throw Error("O GitHub respondeu com HTTP " + rsp.status + ". Tente novamente mais tarde.");
+                    release = await rsp.json();
+                }
                 if (this.ui !== ui) return;
                 const tag = String(release.tag_name || ""), version = tag.replace(/^v/,"");
                 if (release.draft || release.prerelease || !versionSyntax.test(version)) throw Error("Use uma release estável com tag como v2.3.1.");
