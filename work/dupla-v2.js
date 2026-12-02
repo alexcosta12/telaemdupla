@@ -1,7 +1,7 @@
 /**
  * @name TelaEmDupla
  * @author Codex
- * @version 2.5.0
+ * @version 2.6.0
  * @description Compartilhe uma janela com um espectador por convite na conversa.
  */
 "use strict";
@@ -195,7 +195,7 @@ module.exports = class TelaEmDupla {
                 <label>Link ou texto copiado<input id="paste" type="text" placeholder="Cole aqui com Ctrl+V" autocomplete="off" spellcheck="false"></label>
                 <div class="row"><button id="fromClipboard">Colar da área de transferência</button><button id="watch">Assistir</button></div>
               </details>
-              <label>Botão no Discord <select id="placement"><option value="account">Ao lado do microfone</option><option value="header">No cabeçalho da conversa</option></select></label>
+              <label>Botão no Discord <select id="placement"><option value="free">Livre — arraste para mover</option><option value="account">Ao lado do microfone</option><option value="header">No cabeçalho da conversa</option></select></label>
               <details><summary>Servidor TURN opcional</summary>
                 <label>Endereço<input id="turn" placeholder="turns:servidor:5349"></label>
                 <label>Usuário<input id="user" autocomplete="off"></label>
@@ -215,8 +215,9 @@ module.exports = class TelaEmDupla {
         ui.video = root.querySelector("video");
         const prefs = typeof BdApi !== "undefined" ? BdApi.Data : null;
         const placement = prefs?.load("TelaEmDupla","placement");
-        const oldTop = String(prefs?.load("TelaEmDupla","corner")).startsWith("top");
-        ui.placement.value = placement === "header" || (!placement && oldTop) ? "header" : "account";
+        ui.placement.value = ["account","header"].includes(placement) ? placement : "free";
+        const savedPoint = prefs?.load("TelaEmDupla","buttonPoint");
+        this.buttonPoint = Number.isFinite(savedPoint?.x) && Number.isFinite(savedPoint?.y) ? savedPoint : {x:0.97,y:0.77};
         ui.placement.parentElement.hidden = !prefs || !!this.capturePage;
         ui.placement.onchange=()=>{
             prefs?.save("TelaEmDupla","placement",ui.placement.value);
@@ -335,12 +336,28 @@ module.exports = class TelaEmDupla {
         const shadow = this.launcher.attachShadow({mode:"open"});
         shadow.innerHTML = `<style>
             :host{display:inline-flex;flex:0 0 auto;align-self:center}
+            :host([data-free]){position:fixed;z-index:9998}
             button{display:grid;place-items:center;width:32px;height:32px;padding:0;border:0;border-radius:8px;background:transparent;color:var(--interactive-normal,#b5bac1);cursor:pointer}
+            button{touch-action:none;user-select:none;-webkit-app-region:no-drag}
+            button span{display:none}
+            :host([data-free]) button{display:inline-flex;align-items:center;gap:7px;width:auto;height:38px;padding:0 13px;color:white;background:#454e94;border:1px solid #929aeb;box-shadow:0 2px 8px #0006;cursor:grab;white-space:nowrap;font:600 14px/1 system-ui}
+            :host([data-free]) button span{display:inline}
+            :host([data-free]) button:active{cursor:grabbing}
             button:hover,button[aria-expanded=true]{background:var(--background-modifier-hover,#41434a);color:var(--interactive-active,#fff)}
             button:focus-visible{outline:2px solid var(--focus-primary,#65adff)}
         </style><button type="button" title="Tela em dupla" aria-label="Tela em dupla" aria-haspopup="dialog" aria-expanded="false"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="4" width="19" height="14" rx="2"/><path d="M12 4v14M9 21h6M12 18v3"/></svg></button>`;
         this.launcherButton = shadow.querySelector("button");
-        this.launcherButton.onclick = () => this.show();
+        const label = document.createElement("span");
+        label.textContent = "Tela em dupla";
+        this.launcherButton.append(label);
+        this.launcherButton.title = "Tela em dupla · clique para abrir ou arraste para mover";
+        this.launcherButton.onclick = event => {
+            if (!this.ignoreDragClick || event.detail===0) this.show();
+            this.ignoreDragClick=false;
+        };
+        this.launcherButton.onpointerdown = event => this.startButtonDrag(event);
+        this.onLauncherResize = () => { if (this.activePlacement==="free") this.positionLauncher(); };
+        window.addEventListener("resize",this.onLauncherResize);
         this.mountLauncher();
         this.toolbarObserver = new MutationObserver(()=>{
             if (this.launcherFrame || (this.launcher?.isConnected && this.activePlacement === this.ui?.placement.value)) return;
@@ -351,10 +368,19 @@ module.exports = class TelaEmDupla {
 
     mountLauncher() {
         if (!this.launcher) return;
+        const preferred = this.ui.placement.value;
+        this.launcher.toggleAttribute("data-free",preferred==="free");
+        if (preferred==="free") {
+            if (this.launcher.parentNode!==document.body) document.body.append(this.launcher);
+            this.activePlacement="free";
+            this.positionLauncher();
+            return;
+        }
+        this.launcher.style.removeProperty("left");
+        this.launcher.style.removeProperty("top");
         const account = () => document.querySelector('section[class*="panels_"] [class*="buttons_"],section[class*="panels_"] [class*="actionButtons_"]')
             || document.querySelector('button[aria-label="Configurações de usuário" i],button[aria-label="User Settings" i]')?.parentElement;
         const header = () => document.querySelector('section[aria-label] [class*="toolbar_"],header [class*="toolbar_"],[class*="title_"] [class*="toolbar_"]');
-        const preferred = this.ui.placement.value;
         const lookups = {account,header};
         for (const place of [preferred,preferred==="account" ? "header" : "account"]) {
             const target = lookups[place]();
@@ -364,6 +390,66 @@ module.exports = class TelaEmDupla {
             this.host.dataset.corner = place==="account" ? "bottom-left" : "top-right";
             return;
         }
+    }
+
+    positionLauncher(left,top) {
+        const bounds = this.launcher.getBoundingClientRect();
+        const width = Math.max(0,window.innerWidth-bounds.width-16);
+        const height = Math.max(0,window.innerHeight-bounds.height-44);
+        const clamp = value => Math.max(0,Math.min(1,value));
+        if (left!==undefined) this.buttonPoint={x:clamp((left-8)/(width||1)),y:clamp((top-36)/(height||1))};
+        this.launcher.style.left = Math.round(8+width*clamp(this.buttonPoint.x))+"px";
+        this.launcher.style.top = Math.round(36+height*clamp(this.buttonPoint.y))+"px";
+        this.host.dataset.corner = (this.buttonPoint.y<0.5?"top":"bottom")+"-"+(this.buttonPoint.x<0.5?"left":"right");
+    }
+
+    startButtonDrag(event) {
+        if (!event.isPrimary || event.button!==0) return;
+        this.dragEvents?.abort();
+        this.ignoreDragClick=false;
+        const controller = this.dragEvents = new AbortController();
+        const options = {capture:true,signal:controller.signal};
+        const startX = event.clientX, startY = event.clientY, pointer = event.pointerId;
+        const rect = this.launcher.getBoundingClientRect();
+        const offsetX = startX-rect.left, offsetY = startY-rect.top;
+        let moved=false;
+        window.addEventListener("pointermove", e=>{
+            if (e.pointerId!==pointer) return;
+            if (!moved) {
+                if (Math.hypot(e.clientX-startX,e.clientY-startY)<5) return;
+                moved=true;
+                this.ui.placement.value="free";
+                this.mountLauncher();
+                this.launcherButton.setPointerCapture(pointer);
+            }
+            e.preventDefault();
+            this.positionLauncher(e.clientX-offsetX,e.clientY-offsetY);
+        },options);
+        const finish = e=>{
+            if (e.pointerId!==undefined && e.pointerId!==pointer) return;
+            controller.abort();
+            if (!moved) return;
+            this.ignoreDragClick=true;
+            BdApi.Data.save("TelaEmDupla","buttonPoint",this.buttonPoint);
+            BdApi.Data.save("TelaEmDupla","placement","free");
+        };
+        window.addEventListener("pointerup",finish,options);
+        window.addEventListener("pointercancel",finish,options);
+        window.addEventListener("blur",finish,{signal:controller.signal});
+    }
+
+    getSettingsPanel() {
+        const locate = document.createElement("button");
+        locate.textContent = "Trazer Tela em dupla para o centro";
+        locate.onclick = () => {
+            if (!this.launcher) return;
+            this.buttonPoint={x:0.5,y:0.5};
+            BdApi.Data.save("TelaEmDupla","buttonPoint",this.buttonPoint);
+            this.ui.placement.value="free";
+            this.ui.placement.onchange();
+            this.launcherButton.focus();
+        };
+        return locate;
     }
 
     setupUpdates() {
@@ -733,6 +819,8 @@ module.exports = class TelaEmDupla {
     }
 
     stop() {
+        this.dragEvents?.abort();
+        if (this.onLauncherResize) window.removeEventListener("resize",this.onLauncherResize);
         this.toolbarObserver?.disconnect();
         if (this.launcherFrame) cancelAnimationFrame(this.launcherFrame);
         this.launcherFrame = 0;

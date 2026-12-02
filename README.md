@@ -8,7 +8,7 @@ Compartilhe uma janela com uma pessoa pelo Discord para Windows. Quem transmite 
 
 1. Instale o BetterDiscord no Discord para desktop em cada computador. [Site do BetterDiscord](https://betterdiscord.app/)
 2. Baixe **TelaEmDupla.plugin.js**. Em **Configurações de usuário → BetterDiscord → Extensões**, abra a pasta de plugins pelo ícone de pasta e coloque o arquivo nela.
-3. Ative **TelaEmDupla**. O botão com o desenho de uma tela dividida aparece junto aos controles de voz. Na primeira transmissão, o plugin verifica e extrai o componente do Windows que já vem dentro do arquivo.
+3. Ative **TelaEmDupla**. Em uma instalação nova, o botão **Tela em dupla** aparece à direita da janela. Na primeira transmissão, o plugin verifica e extrai o componente do Windows que já vem dentro do arquivo.
 
 ## Transmitir e assistir
 
@@ -19,7 +19,7 @@ Compartilhe uma janela com uma pessoa pelo Discord para Windows. Quem transmite 
 
 **Áudio.** O Windows isola o som pelo processo do aplicativo e seus processos filhos. Janelas ou abas do mesmo aplicativo podem sair juntas. O microfone fica fora da captura. Se o Windows não conseguir associar a janela a um aplicativo compatível, o painel avisa e permite tentar novamente. O teste de áudio desta versão foi feito no Windows 11. [API de áudio por processo da Microsoft](https://learn.microsoft.com/en-us/windows/win32/api/audioclientactivationparams/ns-audioclientactivationparams-audioclient_process_loopback_params)
 
-**Posição do botão.** No painel, use **Botão no Discord** para escolher **Ao lado do microfone** ou **No cabeçalho da conversa**. O plugin lembra a posição e a qualidade na próxima abertura.
+**Mover o botão.** Segure o botão **Tela em dupla** com o mouse, arraste e solte onde quiser dentro da janela. Isso também funciona a partir do ícone ao lado do microfone ou no cabeçalho. Um clique abre o painel. A posição fica salva e se ajusta quando você redimensiona o Discord. Para localizar o botão novamente, abra a engrenagem da extensão **TelaEmDupla** no BetterDiscord e clique em **Trazer Tela em dupla para o centro**.
 
 **Conexão.** O plugin usa PeerJS para estabelecer a conexão WebRTC entre os participantes. Algumas redes precisam de um servidor de retransmissão. Nesse caso, os dois participantes podem configurar **Servidor TURN opcional** no painel.
 
@@ -49,6 +49,8 @@ Para publicar a próxima versão oficial:
 3. Envie o código ao repositório e crie uma release pública estável com a tag `v` seguida da versão (por exemplo, `v2.5.0`). Anexe `TelaEmDupla.plugin.js` para a instalação em arquivo único e `TelaEmDupla-release.json` para a atualização automática das instalações existentes.
 
 ## Histórico
+
+**2.6.0** permite arrastar o botão para qualquer posição dentro da janela. O modo livre mostra o nome **Tela em dupla**, lembra a posição escolhida e permite recuperá-lo pelas configurações da extensão.
 
 **2.5.0** reúne o plugin, a biblioteca de transmissão e o componente nativo em um único arquivo para instalação. O ícone de tela dividida fica nos controles de voz ou no cabeçalho da conversa. Ao atualizar, a antiga preferência por um canto superior leva o botão para o cabeçalho.
 

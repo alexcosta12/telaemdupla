@@ -37,6 +37,24 @@ async function run(){
     };
     const host=await open(),viewer=await open(),other=await open();
     try {
+        await other.ev(`window.testPrefs={placement:'header'};
+          window.BdApi={Data:{load:(n,k)=>testPrefs[k],save:(n,k,v)=>testPrefs[k]=v},Plugins:{get:()=>({version:'2.6.0'})}};
+          window.testHeader=document.createElement('header');testHeader.innerHTML='<div class="toolbar_fixture"></div>';document.body.prepend(testHeader);
+          plugin.start();`);
+        const point=()=>other.ev("(()=>{const r=plugin.launcher.getBoundingClientRect();return {x:r.left+12,y:r.top+12}})()");
+        const origin=await point();
+        await other.call("Input.dispatchMouseEvent",{type:"mousePressed",button:"left",buttons:1,clickCount:1,...origin});
+        await other.call("Input.dispatchMouseEvent",{type:"mouseMoved",button:"left",buttons:1,x:234,y:165});
+        await other.call("Input.dispatchMouseEvent",{type:"mouseReleased",button:"left",clickCount:1,x:234,y:165});
+        const dropped=await point();
+        if(Math.abs(dropped.x-234)>2 || Math.abs(dropped.y-165)>2 || !await other.ev("testPrefs.placement==='free' && plugin.ui.panel.hidden"))throw Error("Arraste impreciso ou abriu o painel");
+        await other.ev("plugin.stop();plugin.start()");
+        const restored=await point();
+        if(Math.abs(restored.x-dropped.x)>1 || Math.abs(restored.y-dropped.y)>1)throw Error("Posição perdida ao recarregar");
+        await other.call("Emulation.setDeviceMetricsOverride",{width:260,height:200,deviceScaleFactor:1,mobile:false});
+        await until(()=>other.ev("(()=>{const r=plugin.launcher.getBoundingClientRect();return r.right<=innerWidth && r.bottom<=innerHeight})()"),"Botão fora da janela");
+        await other.call("Emulation.clearDeviceMetricsOverride");
+        await other.ev("plugin.getSettingsPanel().click();if(testPrefs.buttonPoint.x!==0.5)throw Error('Falha ao recuperar botão');plugin.stop();testHeader.remove();delete window.BdApi;plugin.start()");
         await host.ev(`window.canvas=document.createElement('canvas');canvas.width=320;canvas.height=180;
           let frame=0;setInterval(()=>{const ctx=canvas.getContext('2d');ctx.fillStyle=frame++%2?'green':'blue';ctx.fillRect(0,0,320,180);},70);
           Object.defineProperty(navigator.mediaDevices,'getDisplayMedia',{value:async()=>{
