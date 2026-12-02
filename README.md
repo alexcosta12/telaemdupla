@@ -2,13 +2,13 @@
 
 Compartilhe uma janela com uma pessoa pelo Discord para Windows. Quem transmite escolhe a janela no seletor do Windows e envia um convite por mensagem direta. Quem recebe abre o convite no painel do plugin. A transmissão usa WebRTC e requer o TelaEmDupla nos dois computadores.
 
-**[Baixar o instalador para Windows x64](https://github.com/alexcosta12/telaemdupla/releases/latest/download/TelaEmDupla-Atualizador.exe)** · [Ver todas as versões](https://github.com/alexcosta12/telaemdupla/releases)
+**[Baixar TelaEmDupla.plugin.js para Windows x64](https://github.com/alexcosta12/telaemdupla/releases/latest/download/TelaEmDupla.plugin.js)** · [Ver todas as versões](https://github.com/alexcosta12/telaemdupla/releases)
 
 ## Primeira instalação
 
 1. Instale o BetterDiscord no Discord para desktop em cada computador. [Site do BetterDiscord](https://betterdiscord.app/)
-2. Execute **TelaEmDupla-Atualizador.exe** e clique em **Instalar**. Ele instala o plugin e o componente de captura no perfil do Windows.
-3. Abra **Configurações de usuário → BetterDiscord → Extensões** e ative **TelaEmDupla**. O botão **Tela em dupla** aparece no canto inferior direito.
+2. Baixe **TelaEmDupla.plugin.js**. Em **Configurações de usuário → BetterDiscord → Extensões**, abra a pasta de plugins pelo ícone de pasta e coloque o arquivo nela.
+3. Ative **TelaEmDupla**. O botão com o desenho de uma tela dividida aparece junto aos controles de voz. Na primeira transmissão, o plugin verifica e extrai o componente do Windows que já vem dentro do arquivo.
 
 ## Transmitir e assistir
 
@@ -19,13 +19,13 @@ Compartilhe uma janela com uma pessoa pelo Discord para Windows. Quem transmite 
 
 **Áudio.** O Windows isola o som pelo processo do aplicativo e seus processos filhos. Janelas ou abas do mesmo aplicativo podem sair juntas. O microfone fica fora da captura. Se o Windows não conseguir associar a janela a um aplicativo compatível, o painel avisa e permite tentar novamente. O teste de áudio desta versão foi feito no Windows 11. [API de áudio por processo da Microsoft](https://learn.microsoft.com/en-us/windows/win32/api/audioclientactivationparams/ns-audioclientactivationparams-audioclient_process_loopback_params)
 
-**Posição do botão.** Escolha um dos quatro cantos em **Posição do botão**. O plugin lembra o canto e a qualidade na próxima abertura.
+**Posição do botão.** No painel, use **Botão no Discord** para escolher **Ao lado do microfone** ou **No cabeçalho da conversa**. O plugin lembra a posição e a qualidade na próxima abertura.
 
 **Conexão.** O plugin usa PeerJS para estabelecer a conexão WebRTC entre os participantes. Algumas redes precisam de um servidor de retransmissão. Nesse caso, os dois participantes podem configurar **Servidor TURN opcional** no painel.
 
 ## Atualizar pelo Discord
 
-Clique em **Checar atualizações**. Quando houver uma versão estável mais recente, o painel oferece a instalação. O plugin verifica a assinatura do pacote e a integridade dos arquivos antes de aplicá-los. O repositório configurado por padrão é `alexcosta12/telaemdupla`. Quem já tem o atualizador pelo painel pode usar esse endereço. Para a primeira instalação, ou ao partir de uma versão sem o atualizador integrado, use o instalador acima.
+Clique em **Checar atualizações**. Quando houver uma versão estável mais recente, o painel oferece a instalação. O plugin verifica a assinatura do pacote e a integridade dos arquivos antes de aplicá-los. O repositório configurado por padrão é `alexcosta12/telaemdupla`. Quem estiver em uma versão antiga também pode substituir o arquivo do plugin pelo download acima.
 
 ## Compilar e publicar uma versão
 
@@ -46,9 +46,11 @@ Para publicar a próxima versão oficial:
 
 1. Atualize `@version` em `work/dupla-v2.js` e compile o componente nativo.
 2. No computador do mantenedor que possui a chave de assinatura, execute `.\work\updater\build-online.ps1` e `node work/updater/check-online.cjs`. O pacote assinado aparece em `outputs/TelaEmDupla-release.json`.
-3. Envie o código ao repositório e crie uma release pública estável com a tag `v` seguida da versão (por exemplo, `v2.4.1`). Anexe o JSON com seu nome original e o instalador atualizado. O ZIP é a opção para instalação manual. O utilitário **TelaEmDupla-PrepararRelease.exe** permite assinar um ZIP já compilado no computador do mantenedor.
+3. Envie o código ao repositório e crie uma release pública estável com a tag `v` seguida da versão (por exemplo, `v2.5.0`). Anexe `TelaEmDupla.plugin.js` para a instalação em arquivo único e `TelaEmDupla-release.json` para a atualização automática das instalações existentes.
 
 ## Histórico
+
+**2.5.0** reúne o plugin, a biblioteca de transmissão e o componente nativo em um único arquivo para instalação. O ícone de tela dividida fica nos controles de voz ou no cabeçalho da conversa. Ao atualizar, a antiga preferência por um canto superior leva o botão para o cabeçalho.
 
 **2.4.1** corrige a consulta de atualizações no Discord quando o GitHub responde com HTTP 403. Se a API atingir o limite de consultas, o plugin pode verificar o pacote assinado da release pública mais recente. Quem vir o erro na versão 2.4.0 pode usar o instalador da versão 2.4.1 e reativar a extensão no Discord.
 

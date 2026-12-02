@@ -1,7 +1,7 @@
 /**
  * @name TelaEmDupla
  * @author Codex
- * @version 2.4.1
+ * @version 2.5.0
  * @description Compartilhe uma janela com um espectador por convite na conversa.
  */
 "use strict";
@@ -29,6 +29,24 @@ function repositoryName(input) {
 
 async function digest(bytes) {
     return Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", bytes)), n => n.toString(16).padStart(2,"0")).join("");
+}
+
+async function prepareNative(exe) {
+    const fs = require("fs"), path = require("path");
+    const matches = async () => fs.existsSync(exe) && await digest(new Uint8Array(fs.readFileSync(exe,null))) === nativeDigest;
+    if (await matches()) return;
+    const bytes = Uint8Array.from(atob(embeddedNative), letter=>letter.charCodeAt(0));
+    if (await digest(bytes) !== nativeDigest) throw Error("O componente de captura está danificado. Baixe o plugin novamente.");
+    fs.mkdirSync(path.dirname(exe),{recursive:true});
+    const temporary = exe + "." + randomKey() + ".tmp";
+    try {
+        fs.writeFileSync(temporary,bytes);
+        fs.renameSync(temporary,exe);
+    } catch (error) {
+        if (!(await matches())) throw error;
+    } finally {
+        if (fs.existsSync(temporary)) fs.unlinkSync(temporary);
+    }
 }
 
 function installedVersion(source) {
@@ -165,7 +183,7 @@ module.exports = class TelaEmDupla {
             video{display:block;width:100%;max-height:42vh;background:#151619}
           </style>
           <button id="open">Tela em dupla</button>
-          <section hidden aria-label="Tela em dupla">
+          <section hidden role="dialog" aria-label="Tela em dupla">
             <header><h2>Tela em dupla</h2><button id="close">Fechar e encerrar</button></header>
             <p role="status" aria-live="polite" id="status">Escolha uma janela e envie um convite por mensagem privada.</p>
             <video hidden autoplay muted playsinline controls></video>
@@ -177,7 +195,7 @@ module.exports = class TelaEmDupla {
                 <label>Link ou texto copiado<input id="paste" type="text" placeholder="Cole aqui com Ctrl+V" autocomplete="off" spellcheck="false"></label>
                 <div class="row"><button id="fromClipboard">Colar da área de transferência</button><button id="watch">Assistir</button></div>
               </details>
-              <label>Posição do botão <select id="corner"><option value="bottom-right">Inferior direito</option><option value="bottom-left">Inferior esquerdo</option><option value="top-right">Superior direito</option><option value="top-left">Superior esquerdo</option></select></label>
+              <label>Botão no Discord <select id="placement"><option value="account">Ao lado do microfone</option><option value="header">No cabeçalho da conversa</option></select></label>
               <details><summary>Servidor TURN opcional</summary>
                 <label>Endereço<input id="turn" placeholder="turns:servidor:5349"></label>
                 <label>Usuário<input id="user" autocomplete="off"></label>
@@ -196,10 +214,14 @@ module.exports = class TelaEmDupla {
         ui.panel = root.querySelector("section");
         ui.video = root.querySelector("video");
         const prefs = typeof BdApi !== "undefined" ? BdApi.Data : null;
-        const savedCorner = prefs?.load("TelaEmDupla","corner");
-        if (["bottom-right","bottom-left","top-right","top-left"].includes(savedCorner)) ui.corner.value=savedCorner;
-        this.host.dataset.corner=ui.corner.value;
-        ui.corner.onchange=()=>{ this.host.dataset.corner=ui.corner.value; prefs?.save("TelaEmDupla","corner",ui.corner.value); };
+        const placement = prefs?.load("TelaEmDupla","placement");
+        const oldTop = String(prefs?.load("TelaEmDupla","corner")).startsWith("top");
+        ui.placement.value = placement === "header" || (!placement && oldTop) ? "header" : "account";
+        ui.placement.parentElement.hidden = !prefs || !!this.capturePage;
+        ui.placement.onchange=()=>{
+            prefs?.save("TelaEmDupla","placement",ui.placement.value);
+            this.mountLauncher();
+        };
         const savedQuality = prefs?.load("TelaEmDupla","quality");
         if (["480","720","1080"].includes(savedQuality)) ui.quality.value=savedQuality;
         ui.quality.onchange=()=>prefs?.save("TelaEmDupla","quality",ui.quality.value);
@@ -214,8 +236,9 @@ module.exports = class TelaEmDupla {
             this.end();
             if (this.capturePage) return;
             ui.panel.hidden = true;
-            ui.open.hidden = false;
-            ui.open.focus();
+            ui.open.hidden = !!this.launcher;
+            (this.launcherButton || ui.open).focus();
+            this.launcherButton?.setAttribute("aria-expanded","false");
         };
         ui.share.onclick = () => this.begin(null);
         const checkPaste = (wantToWatch=false) => {
@@ -300,7 +323,47 @@ module.exports = class TelaEmDupla {
         };
         window.addEventListener("click", this.onClick, true);
         document.body.appendChild(this.host);
-        if (typeof BdApi !== "undefined" && !this.capturePage) this.setupUpdates();
+        if (typeof BdApi !== "undefined" && !this.capturePage) {
+            this.setupLauncher();
+            this.setupUpdates();
+        }
+    }
+
+    setupLauncher() {
+        this.ui.open.hidden = true;
+        this.launcher = document.createElement("span");
+        const shadow = this.launcher.attachShadow({mode:"open"});
+        shadow.innerHTML = `<style>
+            :host{display:inline-flex;flex:0 0 auto;align-self:center}
+            button{display:grid;place-items:center;width:32px;height:32px;padding:0;border:0;border-radius:8px;background:transparent;color:var(--interactive-normal,#b5bac1);cursor:pointer}
+            button:hover,button[aria-expanded=true]{background:var(--background-modifier-hover,#41434a);color:var(--interactive-active,#fff)}
+            button:focus-visible{outline:2px solid var(--focus-primary,#65adff)}
+        </style><button type="button" title="Tela em dupla" aria-label="Tela em dupla" aria-haspopup="dialog" aria-expanded="false"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="4" width="19" height="14" rx="2"/><path d="M12 4v14M9 21h6M12 18v3"/></svg></button>`;
+        this.launcherButton = shadow.querySelector("button");
+        this.launcherButton.onclick = () => this.show();
+        this.mountLauncher();
+        this.toolbarObserver = new MutationObserver(()=>{
+            if (this.launcherFrame || (this.launcher?.isConnected && this.activePlacement === this.ui?.placement.value)) return;
+            this.launcherFrame = requestAnimationFrame(()=>{ this.launcherFrame=0; this.mountLauncher(); });
+        });
+        this.toolbarObserver.observe(document.body,{childList:true,subtree:true});
+    }
+
+    mountLauncher() {
+        if (!this.launcher) return;
+        const account = () => document.querySelector('section[class*="panels_"] [class*="buttons_"],section[class*="panels_"] [class*="actionButtons_"]')
+            || document.querySelector('button[aria-label="Configurações de usuário" i],button[aria-label="User Settings" i]')?.parentElement;
+        const header = () => document.querySelector('section[aria-label] [class*="toolbar_"],header [class*="toolbar_"],[class*="title_"] [class*="toolbar_"]');
+        const preferred = this.ui.placement.value;
+        const lookups = {account,header};
+        for (const place of [preferred,preferred==="account" ? "header" : "account"]) {
+            const target = lookups[place]();
+            if (!target) continue;
+            if (this.launcher.parentElement !== target) target.prepend(this.launcher);
+            this.activePlacement = place;
+            this.host.dataset.corner = place==="account" ? "bottom-left" : "top-right";
+            return;
+        }
     }
 
     setupUpdates() {
@@ -388,6 +451,8 @@ module.exports = class TelaEmDupla {
     show() {
         this.ui.open.hidden = true;
         this.ui.panel.hidden = false;
+        this.launcherButton?.setAttribute("aria-expanded","true");
+        this.ui.close.focus();
     }
 
     async nativeStream(session) {
@@ -395,9 +460,8 @@ module.exports = class TelaEmDupla {
         const fs = require("fs");
         const base = path.join(BdApi.Plugins.folder, "TelaEmDuplaNative");
         const byHash = path.join(base,nativeDigest);
-        const folder = fs.existsSync(path.join(byHash,"TelaEmDuplaCapture.exe")) ? byHash : base;
+        const folder = byHash;
         const exe = path.join(folder, "TelaEmDuplaCapture.exe");
-        if (!fs.existsSync(exe)) throw Error("Instale a pasta TelaEmDuplaNative do pacote ao lado do plugin para transmitir.");
         const secret = randomKey();
         const sound = this.ui.sound.checked;
         const params = secret + " " + this.ui.quality.value + " " + (sound ? "1" : "0");
@@ -415,6 +479,7 @@ module.exports = class TelaEmDupla {
             if (endpoint) BdApi.Net.fetch(endpoint + "/stop", {method: "POST", timeout: 2000}).catch(()=>{});
         };
         if (context) await context.resume();
+        await prepareNative(exe);
         if (this.session !== session) throw Error("Sessão encerrada.");
         fs.writeFileSync(request, params, "utf8");
         const opening = await require("electron").shell.openPath(exe);
@@ -668,6 +733,11 @@ module.exports = class TelaEmDupla {
     }
 
     stop() {
+        this.toolbarObserver?.disconnect();
+        if (this.launcherFrame) cancelAnimationFrame(this.launcherFrame);
+        this.launcherFrame = 0;
+        this.launcher?.remove();
+        this.launcher = this.launcherButton = null;
         if (this.onInviteKey) window.removeEventListener("keydown", this.onInviteKey, true);
         if (this.onInvitePaste) window.removeEventListener("paste", this.onInvitePaste, true);
         clearInterval(this.releaseTimer);
